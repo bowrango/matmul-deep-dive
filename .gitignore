@@ -1,6 +1,2 @@
-
-# Claude Code
-CLAUDE.md
-
-# Build Artifacts
-src/*.asm
+# Assembly
+src/*.s
