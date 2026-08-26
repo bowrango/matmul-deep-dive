@@ -1,2 +1,1 @@
-//
-// struct Unitary
+// quantum simulation kernels
