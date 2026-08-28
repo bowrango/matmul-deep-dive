@@ -26,6 +26,8 @@ double dotprod(const double *a, const double *b, const int n);
 double dotprod_neon(const double *a, const double *b, const int n);
 // baseline matrix multiply
 void matmul(const double *a, const double *b, double *c, const int n, const int k, const int m);
+// neon matrix multiply
+void matmul_neon(const double *a, const double *b, double *c, const int n, const int k, const int m);
 
 // experiment implementations
 static const matmul_kernel_t matmuls[] = {

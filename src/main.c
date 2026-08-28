@@ -8,12 +8,6 @@
 #include <stdio.h>
 #include <time.h>
 
-// int sizes[] = {
-//     8,
-//     16,
-//     64,
-// };
-
 void dotprod_benchmark(dotprod_t *f, dotprod_config_t cgf) {
     // timer
     struct timespec start, end;
@@ -48,9 +42,9 @@ void matmul_benchmark(matmul_t *f, matmul_config_t cfg) {
     // timer
     struct timespec start, end;
     // inputs
-    int n = 100;
-    int k = 100;
-    int m = 100;
+    int n = 128;
+    int k = 128;
+    int m = 128;
     int iters = 10;
     double a[n*k];
     double b[k*m];
@@ -60,6 +54,9 @@ void matmul_benchmark(matmul_t *f, matmul_config_t cfg) {
     }
     for(int i = 0; i < k*m; i++) {
         b[i] = 1.0;
+    }
+    for(int i = 0; i < n*m; i++) {
+        c[i] = 0.0;
     }
     // warm up
     f(a,b,c,n,k,m);
@@ -94,5 +91,6 @@ int main() {
     dotprod_benchmark(dotprod_neon, dp_cfg);
 
     matmul_benchmark(matmul, mm_cfg);
+    matmul_benchmark(matmul_neon, mm_cfg);
     return 0;
 }

@@ -17,9 +17,8 @@ double dotprod(const double *a, const double *b, int n) {
 void matmul(const double *a, const double *b, double *c, const int n, const int k, const int m) {
     for(int i = 0; i < n; i++) {
         for(int j = 0; j < m; j++) {
-            c[i*m + j] = 0.0;
+            // row-major c[i][j] += a[i][d]*b[d][j]
             for(int d = 0; d < k; d++) {
-                // row-major c[i][j] += a[i][d]*b[d][j]
                 // row elements are stored next to each other (contiguous)
                 // stride length m is bad for B! A is okay.
                 c[i*m+j] += a[i*k+d] * b[d*m+j];
@@ -69,4 +68,31 @@ double dotprod_neon(const double *a, const double *b, const int n) {
         sum += a[i]*b[i];
     }
     return sum;
+}
+
+// neon matrix multiply
+// A (n,k) x B (k,m) -> C (n,m)
+void matmul_neon(const double *a, const double *b, double *c, const int n, const int k, const int m) {
+    for(int i = 0; i < n; i++) {
+        double *row_c = &c[i*m];
+        for(int d = 0; d < k; d++) {
+            // row-major c[i][j] += a[i][d]*b[d][j]
+            // a[i][d] is reused across j
+            const double scalar_a = a[i*k+d];
+            const double *row_b = &b[d*m];
+            int j = 0;
+            for( ; j+2 <= m; j+=2) {
+                // b[d][j] and c[i][j] are accessed contiguously
+                float64x2_t b2 = vld1q_f64(&row_b[j]);
+                float64x2_t row_c_accum = vld1q_f64(&row_c[j]);
+                // row_c[j] += scalar_a * row_b[j];
+                row_c_accum = vfmaq_n_f64(row_c_accum, b2, scalar_a);
+                vst1q_f64(&row_c[j], row_c_accum);
+            }
+            // handle extra elements
+            for( ; j < m; j++) {
+                row_c[j] += scalar_a * row_b[j];
+            }
+        }
+    }
 }
