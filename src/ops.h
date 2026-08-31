@@ -27,7 +27,11 @@ double dotprod_neon(const double *a, const double *b, const int n);
 // baseline matrix multiply
 void matmul(const double *a, const double *b, double *c, const int n, const int k, const int m);
 // neon matrix multiply
-void matmul_neon(const double *a, const double *b, double *c, const int n, const int k, const int m);
+void matmul_neon_idj(const double *a, const double *b, double *c, const int n, const int k, const int m);
+// neon matrix multiply
+void matmul_neon_blocked(const double *a, const double *b, double *c, const int n, const int k, const int m);
+// Apple Accelerate matrix multiply
+void matmul_accel(const double *a, const double *b, double *c, const int n, const int k, const int m);
 
 // experiment implementations
 static const matmul_kernel_t matmuls[] = {

@@ -42,10 +42,10 @@ void matmul_benchmark(matmul_t *f, matmul_config_t cfg) {
     // timer
     struct timespec start, end;
     // inputs
-    int n = 128;
-    int k = 128;
-    int m = 128;
-    int iters = 10;
+    int n = cfg.n;
+    int k = cfg.k;
+    int m = cfg.m;
+    int iters = cfg.iters;
     double a[n*k];
     double b[k*m];
     double c[n*m];
@@ -68,29 +68,23 @@ void matmul_benchmark(matmul_t *f, matmul_config_t cfg) {
     clock_gettime(CLOCK_MONOTONIC, &end);
     // report
     // 2nkm flops
-    double elapsed = (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) / 1e9;
-    double avg = (elapsed / iters)*1e9;
-    printf("%.1f ns\n", avg);
+    double elapsed = (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) / 1e9; // seconds
+    double gflops = (2.0*n*k*m) / (elapsed/iters) / 1e9;
+    printf("%.1f GFlops/s\n", gflops);
 }
 
 int main() {
 
-    dotprod_config_t dp_cfg = {
-        .n = 100000,
-        .iters = 100
-    };
-
     matmul_config_t mm_cfg = {
-        .n = 100,
-        .k = 100,
-        .m = 100,
+        .n = 256,
+        .k = 256,
+        .m = 256,
         .iters = 100
     };
-
-    dotprod_benchmark(dotprod, dp_cfg);
-    dotprod_benchmark(dotprod_neon, dp_cfg);
 
     matmul_benchmark(matmul, mm_cfg);
-    matmul_benchmark(matmul_neon, mm_cfg);
+    matmul_benchmark(matmul_neon_idj, mm_cfg);
+    matmul_benchmark(matmul_neon_blocked, mm_cfg);
+    matmul_benchmark(matmul_accel, mm_cfg);
     return 0;
 }
