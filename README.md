@@ -4,12 +4,17 @@ A deep dive into vector operations with ARM NEON intrinsics.
 All experiments run on the Apple MacBook M1 Pro (base model, 2021).
 ```
 // build and run benchmarks
-clang ops.c main.c -O3 -std=c2x -arch arm64 -o main & ./main
+clang ops.c main.c -O3 -std=c2x -arch arm64 \
+    -DACCELERATE_NEW_LAPACK \
+    -framework Accelerate \
+    -o main
 ```
 
 Generate assembly for all the ops.
 ```
-clang ops.c -O3 -std=c2x -arch arm64 -S -o ops.s
+clang ops.c -O3 -std=c2x -arch arm64 \
+    -DACCELERATE_NEW_LAPACK \
+    -S -o ops.s
 ```
 
 What data is in each register?

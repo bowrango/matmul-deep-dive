@@ -38,6 +38,7 @@ double dotprod_neon(const double *a, const double *b, const int n) {
     float64x2_t tmp2 = vdupq_n_f64(0.0f);
     float64x2_t tmp3 = vdupq_n_f64(0.0f);
     int i = 0;
+    // pack a and b
     const double* pa = a;
     const double* pb = b;
     for( ; i+8 <= n; i+=8) {
@@ -98,98 +99,185 @@ void matmul_neon_idj(const double *a, const double *b, double *c, const int n, c
     }
 }
 
-// neon blocked matrix multiply
-// A (n,k) x B (k,m) -> C (n,m)
-static inline void kernel4x8(const double *a, const double *b, double *c, // matrix blocks
-                             const int k, const int lda, const int ldb, const int ldc) { // row-major strides
-    // load C tile into vector accumulators
-    float64x2_t c00 = vld1q_f64(&c[0]);
-    float64x2_t c01 = vld1q_f64(&c[2]);
-    float64x2_t c02 = vld1q_f64(&c[4]);
-    float64x2_t c03 = vld1q_f64(&c[6]);
+// C accumulators require nR*mR/2 vector registers
+// choose 4x8 tile which uses 16 registers
+typedef struct {
+    float64x2_t c00, c01, c02, c03;
+    float64x2_t c10, c11, c12, c13;
+    float64x2_t c20, c21, c22, c23;
+    float64x2_t c30, c31, c32, c33;
+} accum4x8_t;
 
-    float64x2_t c10 = vld1q_f64(&c[ldc]);
-    float64x2_t c11 = vld1q_f64(&c[ldc+2]);
-    float64x2_t c12 = vld1q_f64(&c[ldc+4]);
-    float64x2_t c13 = vld1q_f64(&c[ldc+6]);
+static inline accum4x8_t load_c4x8(const double *c, const int m) {
 
-    float64x2_t c20 = vld1q_f64(&c[2*ldc]);
-    float64x2_t c21 = vld1q_f64(&c[2*ldc+2]);
-    float64x2_t c22 = vld1q_f64(&c[2*ldc+4]);
-    float64x2_t c23 = vld1q_f64(&c[2*ldc+6]);
+    accum4x8_t acc;
 
-    float64x2_t c30 = vld1q_f64(&c[3*ldc]);
-    float64x2_t c31 = vld1q_f64(&c[3*ldc+2]);
-    float64x2_t c32 = vld1q_f64(&c[3*ldc+4]);
-    float64x2_t c33 = vld1q_f64(&c[3*ldc+6]);
+    acc.c00 = vld1q_f64(&c[0]);
+    acc.c01 = vld1q_f64(&c[2]);
+    acc.c02 = vld1q_f64(&c[4]);
+    acc.c03 = vld1q_f64(&c[6]);
 
-    for(int d = 0; d < k; d++) {
-        // load 4 elements from column a[d]
-        double a0 = a[d];
-        double a1 = a[lda+d];
-        double a2 = a[2*lda+d];
-        double a3 = a[3*lda+d];
-        // load 8 elements from row b[d]
-        float64x2_t b0 = vld1q_f64(&b[d*ldb]);
-        float64x2_t b1 = vld1q_f64(&b[d*ldb+2]);
-        float64x2_t b2 = vld1q_f64(&b[d*ldb+4]);
-        float64x2_t b3 = vld1q_f64(&b[d*ldb+6]);
-        // accumulate outer products
-        c00 = vfmaq_n_f64(c00, b0, a0);
-        c01 = vfmaq_n_f64(c01, b1, a0);
-        c02 = vfmaq_n_f64(c02, b2, a0);
-        c03 = vfmaq_n_f64(c03, b3, a0);
+    acc.c10 = vld1q_f64(&c[m]);
+    acc.c11 = vld1q_f64(&c[m + 2]);
+    acc.c12 = vld1q_f64(&c[m + 4]);
+    acc.c13 = vld1q_f64(&c[m + 6]);
 
-        c10 = vfmaq_n_f64(c10, b0, a1);
-        c11 = vfmaq_n_f64(c11, b1, a1);
-        c12 = vfmaq_n_f64(c12, b2, a1);
-        c13 = vfmaq_n_f64(c13, b3, a1);
+    acc.c20 = vld1q_f64(&c[2*m]);
+    acc.c21 = vld1q_f64(&c[2*m + 2]);
+    acc.c22 = vld1q_f64(&c[2*m + 4]);
+    acc.c23 = vld1q_f64(&c[2*m + 6]);
 
-        c20 = vfmaq_n_f64(c20, b0, a2);
-        c21 = vfmaq_n_f64(c21, b1, a2);
-        c22 = vfmaq_n_f64(c22, b2, a2);
-        c23 = vfmaq_n_f64(c23, b3, a2);
+    acc.c30 = vld1q_f64(&c[3*m]);
+    acc.c31 = vld1q_f64(&c[3*m + 2]);
+    acc.c32 = vld1q_f64(&c[3*m + 4]);
+    acc.c33 = vld1q_f64(&c[3*m + 6]);
 
-        c30 = vfmaq_n_f64(c30, b0, a3);
-        c31 = vfmaq_n_f64(c31, b1, a3);
-        c32 = vfmaq_n_f64(c32, b2, a3);
-        c33 = vfmaq_n_f64(c33, b3, a3);
-    }
-
-    // store vector accumulators back into C
-    vst1q_f64(&c[0], c00); 
-    vst1q_f64(&c[2], c01); 
-    vst1q_f64(&c[4], c02); 
-    vst1q_f64(&c[6], c03); 
-
-    vst1q_f64(&c[ldc+0], c10); 
-    vst1q_f64(&c[ldc+2], c11); 
-    vst1q_f64(&c[ldc+4], c12); 
-    vst1q_f64(&c[ldc+6], c13); 
-
-    vst1q_f64(&c[2*ldc+0], c20); 
-    vst1q_f64(&c[2*ldc+2], c21); 
-    vst1q_f64(&c[2*ldc+4], c22); 
-    vst1q_f64(&c[2*ldc+6], c23); 
-
-    vst1q_f64(&c[3*ldc+0], c30); 
-    vst1q_f64(&c[3*ldc+2], c31); 
-    vst1q_f64(&c[3*ldc+4], c32); 
-    vst1q_f64(&c[3*ldc+6], c33);    
+    return acc;
 }
 
-void matmul_neon_blocked(const double *a, const double *b, double *c, const int n, const int k, const int m) {
-    // C tile size nR*mR needs to fit within the 32 128-bit registers; require nR*mR/2 <= 32
-    // 16 registers to accumulate C
+static inline void store_c4x8(double *c, const int m, const accum4x8_t *acc) {
+    vst1q_f64(&c[0], acc->c00);
+    vst1q_f64(&c[2], acc->c01);
+    vst1q_f64(&c[4], acc->c02);
+    vst1q_f64(&c[6], acc->c03);
+
+    vst1q_f64(&c[m], acc->c10);
+    vst1q_f64(&c[m + 2], acc->c11);
+    vst1q_f64(&c[m + 4], acc->c12);
+    vst1q_f64(&c[m + 6], acc->c13);
+
+    vst1q_f64(&c[2*m], acc->c20);
+    vst1q_f64(&c[2*m + 2], acc->c21);
+    vst1q_f64(&c[2*m + 4], acc->c22);
+    vst1q_f64(&c[2*m + 6], acc->c23);
+
+    vst1q_f64(&c[3*m], acc->c30);
+    vst1q_f64(&c[3*m + 2], acc->c31);
+    vst1q_f64(&c[3*m + 4], acc->c32);
+    vst1q_f64(&c[3*m + 6], acc->c33);
+}
+
+static inline void outer4x8(
+    accum4x8_t *acc,
+    double a0,
+    double a1,
+    double a2,
+    double a3,
+    float64x2_t b0,
+    float64x2_t b1,
+    float64x2_t b2,
+    float64x2_t b3)
+{
+    acc->c00 = vfmaq_n_f64(acc->c00, b0, a0);
+    acc->c01 = vfmaq_n_f64(acc->c01, b1, a0);
+    acc->c02 = vfmaq_n_f64(acc->c02, b2, a0);
+    acc->c03 = vfmaq_n_f64(acc->c03, b3, a0);
+
+    acc->c10 = vfmaq_n_f64(acc->c10, b0, a1);
+    acc->c11 = vfmaq_n_f64(acc->c11, b1, a1);
+    acc->c12 = vfmaq_n_f64(acc->c12, b2, a1);
+    acc->c13 = vfmaq_n_f64(acc->c13, b3, a1);
+
+    acc->c20 = vfmaq_n_f64(acc->c20, b0, a2);
+    acc->c21 = vfmaq_n_f64(acc->c21, b1, a2);
+    acc->c22 = vfmaq_n_f64(acc->c22, b2, a2);
+    acc->c23 = vfmaq_n_f64(acc->c23, b3, a2);
+
+    acc->c30 = vfmaq_n_f64(acc->c30, b0, a3);
+    acc->c31 = vfmaq_n_f64(acc->c31, b1, a3);
+    acc->c32 = vfmaq_n_f64(acc->c32, b2, a3);
+    acc->c33 = vfmaq_n_f64(acc->c33, b3, a3);
+}
+
+static inline void packa4(const double *a, double *pa, const int k) {
+    // pack 4 elements from a into the contiguous packed a
+    for(int d = 0; d < k; d++) {
+        pa[4*d+0] = a[d];
+        pa[4*d+1] = a[k+d];
+        pa[4*d+2] = a[2*k+d];
+        pa[4*d+3] = a[3*k+d];
+    }
+}
+
+static inline void kernel4x8(const double *a, const double *b, double *c, // matrix blocks
+                             const int k, const int m) {
+    accum4x8_t acc = load_c4x8(c, m);
+    // 2 lanes x 16 FMAs x 2 FLOPS/FMA = 64 FLOPS per iteration
+    // (1 lane x 4 x 8 bytes) + (2 lanes x 4 x 8 bytes) = 96 bytes per iteration
+    // 2/3 FLOP/byte (excluding amortized C load/store)
+    for(int d = 0; d < k; d++) {
+        // load 4 non-contiguous elements from column a[d]
+        double a0 = a[d];
+        double a1 = a[k+d];
+        double a2 = a[2*k+d];
+        double a3 = a[3*k+d];
+        // load 8 contiguous elements from row b[d]
+        float64x2_t b0 = vld1q_f64(&b[d*m]);
+        float64x2_t b1 = vld1q_f64(&b[d*m+2]);
+        float64x2_t b2 = vld1q_f64(&b[d*m+4]);
+        float64x2_t b3 = vld1q_f64(&b[d*m+6]);
+        // accumulate outer products
+        outer4x8(&acc, a0, a1, a2, a3, b0, b1, b2, b3);
+    }
+    store_c4x8(c, m, &acc);
+}
+
+static inline void kernel4x8_packed(const double *a, const double *b, double *c, 
+                                    const int k, const int m) {
+    accum4x8_t acc = load_c4x8(c, m);
+    const double *ap = a;
+    const double *bp = b;
+    for(int d = 0; d < k; d++) {
+        // load 4 contiguous elements from packed column a[d]
+        double a0 = ap[0];
+        double a1 = ap[1];
+        double a2 = ap[2];
+        double a3 = ap[3];
+        // load 8 contiguous elements from row b[d]
+        float64x2_t b0 = vld1q_f64(bp);
+        float64x2_t b1 = vld1q_f64(bp+2);
+        float64x2_t b2 = vld1q_f64(bp+4);
+        float64x2_t b3 = vld1q_f64(bp+6);
+        // accumulate outer products
+        outer4x8(&acc, a0, a1, a2, a3, b0, b1, b2, b3);
+        ap += 4;
+        bp += m;
+    }
+    store_c4x8(c, m, &acc);
+}
+
+// neon blocked matrix multiply
+// A (n,k) x B (k,m) -> C (n,m)
+void matmul_neon_blocked(const double * restrict a, const double * restrict b, double * restrict c, 
+                         const int n, const int k, const int m) {
+    // restrict tells the compiler a, b, and c do no overlap (no aliasing)
     const int nR = 4;
     const int mR = 8;
     for(int i = 0; i + nR <= n; i+=nR) {
         for(int j = 0; j + mR <= m; j+= mR) {
             // c[i][j] = sums of outer(a[i][d],b[d][j]) over d
             // pass blocks a[i][:], b[:][j] and c[i][j]
-            kernel4x8(&a[i*k], &b[j], &c[i*m+j], k, k, m, m);
+            kernel4x8(&a[i*k], &b[j], &c[i*m+j], k, m);
         }
     }
+}
+
+// neon blocked matrix multiply
+// A (n,k) x B (k,m) -> C (n,m)
+void matmul_neon_blocked_packed(const double * restrict a, const double * restrict b, double * restrict c, 
+                         const int n, const int k, const int m) {
+    const int nR = 4;
+    const int mR = 8;
+    double *pa = malloc(4*k*sizeof(double));
+    for(int i = 0; i + nR <= n; i+=nR) {
+        packa4(&a[i*k], pa, k);
+        for(int j = 0; j + mR <= m; j+= mR) {
+            // c[i][j] = sums of outer(a[i][d],b[d][j]) over d
+            // pass blocks a[i][:], b[:][j] and c[i][j]
+            kernel4x8_packed(pa, &b[j], &c[i*m+j], k, m);
+        }
+    }
+    free(pa);
 }
 
 // Apple Accelerate matrix multiply

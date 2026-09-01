@@ -30,6 +30,8 @@ void matmul(const double *a, const double *b, double *c, const int n, const int 
 void matmul_neon_idj(const double *a, const double *b, double *c, const int n, const int k, const int m);
 // neon matrix multiply
 void matmul_neon_blocked(const double *a, const double *b, double *c, const int n, const int k, const int m);
+// neon matrix multiply
+void matmul_neon_blocked_packed(const double *a, const double *b, double *c, const int n, const int k, const int m);
 // Apple Accelerate matrix multiply
 void matmul_accel(const double *a, const double *b, double *c, const int n, const int k, const int m);
 

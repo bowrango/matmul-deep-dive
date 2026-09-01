@@ -84,7 +84,9 @@ int main() {
 
     matmul_benchmark(matmul, mm_cfg);
     matmul_benchmark(matmul_neon_idj, mm_cfg);
+    // TODO handle extra elements
     matmul_benchmark(matmul_neon_blocked, mm_cfg);
+    matmul_benchmark(matmul_neon_blocked_packed, mm_cfg);
     matmul_benchmark(matmul_accel, mm_cfg);
     return 0;
 }
